@@ -1,6 +1,5 @@
 import os
 import random
-from pathlib import Path
 from moviepy.editor import (
     VideoFileClip,
     AudioFileClip,
@@ -9,28 +8,22 @@ from moviepy.editor import (
     CompositeVideoClip,
     concatenate_videoclips,
 )
-from app.config import settings
-
 
 def select_background_videos(duration: float) -> list[str]:
-    """Select random background videos to fill the needed duration."""
-    bg_dir = Path(settings.background_videos_dir)
-    if not bg_dir.exists():
-        bg_dir.mkdir(parents=True)
-        return []
+    """Select random background videos from DB to fill the needed duration."""
+    from app.database import supabase
 
-    videos = list(bg_dir.glob("*.mp4"))
-    if not videos:
+    result = supabase.table("background_videos").select("*").execute()
+    available = result.data
+    if not available:
         return []
 
     selected = []
     total = 0.0
-    while total < duration and videos:
-        video = random.choice(videos)
-        selected.append(str(video))
-        clip = VideoFileClip(str(video))
-        total += clip.duration
-        clip.close()
+    while total < duration and available:
+        video = random.choice(available)
+        selected.append(video["file_path"])
+        total += video["duration"]
 
     return selected
 
