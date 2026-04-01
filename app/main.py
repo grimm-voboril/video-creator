@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 import uuid
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from app.config import settings
@@ -36,7 +38,7 @@ async def process_video(story: dict, video_id: int):
             f.write(bytes.fromhex(tts_result["audio_hex"]))
 
         # 2. Generate title image
-        image_bytes = await call_image_service(story["title"], story["subreddit"])
+        image_bytes = await call_image_service(story["title"], story.get("genre", "story"))
         image_path = os.path.join(output_dir, "title.png")
         with open(image_path, "wb") as f:
             f.write(image_bytes)
@@ -49,12 +51,20 @@ async def process_video(story: dict, video_id: int):
         video_path = os.path.join(output_dir, "final.mp4")
         create_video(audio_path, image_path, subtitle_path, video_path)
 
-        # 5. Update database
+        # 5. Copy to finished_videos folder
+        finished_dir = os.path.join(settings.output_dir, "finished_videos")
+        os.makedirs(finished_dir, exist_ok=True)
+        safe_title = re.sub(r'[^\w\s-]', '', story["title"])[:60].strip()
+        safe_title = re.sub(r'\s+', '_', safe_title)
+        finished_path = os.path.join(finished_dir, f"{safe_title}_{video_id}.mp4")
+        shutil.copy2(video_path, finished_path)
+
+        # 6. Update database
         supabase.table("videos").update({
             "status": "completed",
             "tts_path": audio_path,
             "image_path": image_path,
-            "video_path": video_path,
+            "video_path": finished_path,
             "subtitle_path": subtitle_path,
         }).eq("id", video_id).execute()
 
